@@ -1,42 +1,52 @@
-// === รายการสินค้าใน Store (แก้ไขชื่อ รูปภาพ และราคาได้ตรงนี้ครับ) ===
+// === รายการสินค้าใน Store SHXTZ (แก้ไขชื่อ รูปภาพ และราคาได้ตรงนี้ครับ) ===
 const STORE_PRODUCTS = [
   {
     id: 'p1',
-    name: 'สติกเกอร์เซ็ต Flawless Racing V.1',
+    name: 'สติกเกอร์เซ็ต SHXTZ Racing V.1',
     desc: 'PVC กันน้ำ 100% เคลือบด้าน (1 แผ่น A4)',
     price: 65,
     image: 'logo.png.png'
   },
   {
     id: 'p2',
-    name: 'สติกเกอร์แต่งซิ่ง โฮโลแกรม',
+    name: 'สติกเกอร์แต่งซิ่ง โฮโลแกรม SHXTZ',
     desc: 'PET โฮโลแกรมสะท้อนแสงวิบวับ ขนาด 10x5 ซม.',
     price: 35,
     image: 'logo.png.png'
   },
   {
     id: 'p3',
-    name: 'พวงกุญแจอะคริลิค Flawless Studio',
+    name: 'พวงกุญแจอะคริลิค SHXTZ',
     desc: 'พิมพ์ 2 ด้าน หนา 3 มม. พร้อมห่วงโซ่ไข่ปลา',
     price: 89,
     image: 'logo.png.png'
   },
   {
     id: 'p4',
-    name: 'ป้ายสติกเกอร์ติดกล้องวงจรปิด (CCTV)',
-    desc: 'PVC กันแดดกันฝน ทนทาน 2-3 ปี (แพ็ก 2 แผ่น)',
-    price: 59,
+    name: 'สติกเกอร์ทีมงาน SHXTZ (รุ่นพิเศษ)',
+    desc: 'งานตัดประกอบ 2 ชั้น สะท้อนแสง ทนแดดทนฝน',
+    price: 99,
     image: 'logo.png.png'
   }
 ];
 
 let cart = {};
 const STORE_CODES = {
-  "FLAWLESS10": 0.10,
-  "SHXTZ10": 0.10
+  "SHXTZ10": 0.10,
+  "VIP15": 0.15
 };
 let storeDiscountRate = 0;
 let storeAppliedCode = "";
+
+// ฟังก์ชันสร้างรหัสตรวจสอบบิล (ป้องกันการแอบแก้ตัวเลขในลิงก์)
+function makeBillSignature(str) {
+  let hash = 5381;
+  const secret = str + "_SHXTZ_VERIFY_2026";
+  for (let i = 0; i < secret.length; i++) {
+    hash = ((hash << 5) + hash) + secret.charCodeAt(i);
+  }
+  return Math.abs(hash).toString(36).toUpperCase();
+}
 
 function renderProducts() {
   const grid = document.getElementById('productGrid');
@@ -116,7 +126,7 @@ function calculateStoreTotal() {
     listEl.innerHTML = '<span style="color:#a1a1aa;">ยังไม่ได้เลือกสินค้า (กดปุ่ม + ที่สินค้าด้านซ้าย)</span>';
     document.getElementById('storeShipping').textContent = '฿0';
     document.getElementById('storeTotalPrice').textContent = '฿0';
-    updateStoreLineLink(0);
+    updateStoreLineLink(0, 0, 0);
     return;
   }
 
@@ -129,18 +139,20 @@ function calculateStoreTotal() {
   document.getElementById('storeShipping').textContent = shipping === 0 ? 'ส่งฟรี! (฿0)' : '+ ฿' + shipping;
   document.getElementById('storeTotalPrice').textContent = '฿' + finalTotal.toLocaleString();
 
-  updateStoreLineLink(finalTotal);
+  updateStoreLineLink(subtotal, discount, shipping, finalTotal);
 }
 
-function updateStoreLineLink(finalTotal) {
+function updateStoreLineLink(subtotal, discount, shipping, finalTotal) {
   const btn = document.getElementById('storeLineBtn');
   if (!btn) return;
-  const lineId = '@686bbdxs';
+  const lineId = '@686bbdxs'; // <-- เปลี่ยนเป็น LINE ID ของร้านพี่เขาตรงนี้ครับ
 
   let orderDetails = [];
+  let compactItems = [];
   STORE_PRODUCTS.forEach(p => {
     if (cart[p.id] > 0) {
       orderDetails.push('• ' + p.name + ' x ' + cart[p.id] + ' ชิ้น (฿' + (p.price * cart[p.id]) + ')');
+      compactItems.push(p.id + ':' + cart[p.id]);
     }
   });
 
@@ -153,11 +165,20 @@ function updateStoreLineLink(finalTotal) {
     return;
   }
 
-  const promoText = storeAppliedCode ? '• โค้ดส่วนลด: ' + storeAppliedCode + ' (ลด ' + (storeDiscountRate * 100) + '%)\n' : '';
-  const msg = 'สวัสดีครับ สนใจสั่งซื้อสินค้าจาก Flawless.Store\n' +
+  // สร้างข้อมูลบิลเข้ารหัสพร้อมลายเซ็นป้องกันการแก้ไข
+  const rawPayload = compactItems.join(',') + '|' + (storeAppliedCode || 'NONE') + '|' + discount + '|' + shipping + '|' + finalTotal;
+  const sig = makeBillSignature(rawPayload);
+  const encodedBill = btoa(encodeURIComponent(rawPayload + '|' + sig));
+  const baseUrl = window.location.origin + window.location.pathname;
+  const verifyUrl = baseUrl + '?bill=' + encodedBill;
+
+  const promoText = storeAppliedCode ? '• โค้ดส่วนลด: ' + storeAppliedCode + ' (-฿' + discount + ')\n' : '';
+  const msg = 'สวัสดีครับ สนใจสั่งซื้อสินค้าจากร้าน SHXTZ\n' +
               orderDetails.join('\n') + '\n' +
               promoText +
-              '• ยอดรวมสุทธิ: ฿' + finalTotal.toLocaleString();
+              '• ค่าจัดส่ง: ฿' + shipping + '\n' +
+              '• ยอดรวมสุทธิ: ฿' + finalTotal.toLocaleString() + '\n' +
+              '🔎 เช็กบิลจริง: ' + verifyUrl;
 
   const text = encodeURIComponent(msg);
   const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
@@ -174,6 +195,58 @@ function updateStoreLineLink(finalTotal) {
   }
 }
 
+// ตรวจสอบและแสดงหน้าต่างบิลของแท้เมื่อเจ้าของร้านกดลิงก์จากแชท LINE
+function checkReceiptParam() {
+  const params = new URLSearchParams(window.location.search);
+  const billParam = params.get('bill');
+  if (!billParam) return;
+
+  const modal = document.createElement('div');
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;';
+
+  try {
+    const decoded = decodeURIComponent(atob(billParam));
+    const parts = decoded.split('|');
+    if (parts.length !== 6) throw new Error('Invalid format');
+
+    const [itemsStr, code, discountStr, shippingStr, totalStr, sig] = parts;
+    const rawPayload = [itemsStr, code, discountStr, shippingStr, totalStr].join('|');
+    const expectedSig = makeBillSignature(rawPayload);
+
+    if (sig !== expectedSig) {
+      throw new Error('Signature mismatch');
+    }
+
+    let itemsHtml = '';
+    itemsStr.split(',').forEach(pair => {
+      const [id, qty] = pair.split(':');
+      const prod = STORE_PRODUCTS.find(x => x.id === id);
+      const name = prod ? prod.name : id;
+      const linePrice = prod ? (prod.price * Number(qty)) : 0;
+      itemsHtml += '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #27272a;"><span>' + name + ' x' + qty + '</span><strong>฿' + linePrice + '</strong></div>';
+    });
+
+    modal.innerHTML = '<div style="background:#18181b;border:2px solid #4ade80;border-radius:16px;max-width:420px;width:100%;padding:24px;color:#fafafa;font-family:sans-serif;">' +
+      '<div style="color:#4ade80;font-weight:700;font-size:18px;margin-bottom:4px;">✓ บิลของแท้จากระบบ SHXTZ</div>' +
+      '<div style="font-size:12px;color:#a1a1aa;margin-bottom:16px;">ข้อมูลถูกต้อง 100% ไม่มีการแก้ไขตัวเลข</div>' +
+      itemsHtml +
+      '<div style="margin-top:12px;font-size:13px;color:#d4d4d8;">' +
+        '<div style="display:flex;justify-content:space-between;padding:4px 0;"><span>โค้ดส่วนลด (' + code + '):</span><span style="color:#4ade80;">-฿' + discountStr + '</span></div>' +
+        '<div style="display:flex;justify-content:space-between;padding:4px 0;"><span>ค่าจัดส่ง:</span><span>฿' + shippingStr + '</span></div>' +
+        '<div style="display:flex;justify-content:space-between;padding:10px 0;margin-top:6px;border-top:1px solid #3f3f46;font-size:18px;font-weight:700;"><span>ยอดสุทธิที่ต้องชำระ:</span><span>฿' + Number(totalStr).toLocaleString() + '</span></div>' +
+      '</div>' +
+      '<button onclick="this.parentElement.parentElement.remove()" style="margin-top:16px;width:100%;padding:12px;border-radius:10px;border:none;background:#ffffff;color:#09090b;font-weight:700;cursor:pointer;">ปิดหน้าต่างตรวจสอบ</button>' +
+    '</div>';
+  } catch (e) {
+    modal.innerHTML = '<div style="background:#18181b;border:2px solid #f87171;border-radius:16px;max-width:400px;width:100%;padding:24px;color:#fafafa;text-align:center;font-family:sans-serif;">' +
+      '<div style="color:#f87171;font-weight:700;font-size:18px;margin-bottom:8px;">⚠️ คำเตือน: ลิงก์บิลถูกแก้ไข!</div>' +
+      '<div style="font-size:13px;color:#a1a1aa;margin-bottom:18px;">รหัสตรวจสอบไม่ตรงกับระบบ อาจมีการแก้ไขยอดเงินหรือโค้ดส่วนลดในข้อความ</div>' +
+      '<button onclick="this.parentElement.parentElement.remove()" style="width:100%;padding:12px;border-radius:10px;border:none;background:#f87171;color:#09090b;font-weight:700;cursor:pointer;">รับทราบ</button>' +
+    '</div>';
+  }
+  document.body.appendChild(modal);
+}
+
 function toggleThemeStore() {
   document.body.classList.toggle('dark-theme');
   document.body.classList.toggle('dark-mode');
@@ -186,4 +259,5 @@ function toggleThemeStore() {
 window.addEventListener('DOMContentLoaded', () => {
   renderProducts();
   calculateStoreTotal();
+  checkReceiptParam();
 });
